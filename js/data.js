@@ -1,0 +1,59 @@
+// Loads the lessons from the data/ folder and checks them for mistakes.
+export const PERSONS = ['ja', 'ty', 'on', 'my', 'vy', 'oni'];
+export const PERSON_LABELS = { ja: 'já', ty: 'ty', on: 'on/ona', my: 'my', vy: 'vy', oni: 'oni' };
+export const GENDERS = {
+  Ma: 'masculine animate',
+  Mi: 'masculine inanimate',
+  F: 'feminine',
+  N: 'neuter',
+};
+
+export const TYPES = ['noun', 'plural noun', 'verb', 'adjective', 'adverb', 'pronoun', 'phrase', 'number'];
+
+// A value can be one text or a list of accepted variants. Always returns a list.
+export const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
+
+// The translation as shown on screen, for example "teacher (woman)".
+export const english = (word) => asList(word.en).join(', ') + (word.hint ? ` (${word.hint})` : '');
+
+async function getJson(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`Could not load ${path} (${response.status})`);
+  return response.json();
+}
+
+export async function loadLessons() {
+  const index = await getJson('data/index.json');
+  return Promise.all(
+    index.lessons.map(async (info) => {
+      const { words } = await getJson(`data/${info.file}`);
+      return { ...info, words };
+    }),
+  );
+}
+
+// Returns a list of problems found in the lessons. Empty list = all good.
+export function checkLessons(lessons) {
+  const problems = [];
+  const seen = new Set();
+  for (const lesson of lessons) {
+    for (const word of lesson.words) {
+      const name = `${lesson.id} / ${word.id ?? word.cs ?? '?'}`;
+      if (!word.id) problems.push(`${name}: missing "id"`);
+      if (seen.has(word.id)) problems.push(`${name}: repeated "id"`);
+      seen.add(word.id);
+      if (!word.cs) problems.push(`${name}: missing "cs"`);
+      if (!asList(word.en).length) problems.push(`${name}: missing "en"`);
+      if (!TYPES.includes(word.type)) problems.push(`${name}: wrong or missing "type"`);
+      if (word.type === 'noun' && !GENDERS[word.gender]) problems.push(`${name}: wrong or missing "gender"`);
+      if (word.present) {
+        for (const person of PERSONS) {
+          if (!asList(word.present[person]).length) problems.push(`${name}: missing "present.${person}"`);
+        }
+      }
+      if (word.past && !(word.past.on && word.past.ona && word.past.oni)) problems.push(`${name}: incomplete "past"`);
+      if (word.example && !(word.example.cs && word.example.en)) problems.push(`${name}: incomplete "example"`);
+    }
+  }
+  return problems;
+}

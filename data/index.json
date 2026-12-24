@@ -1,0 +1,64 @@
+{
+  "lessons": [
+    {
+      "id": "lesson-01",
+      "number": 1,
+      "level": "A1",
+      "title": {
+        "cs": "Seznamujeme se",
+        "en": "Let's get to know each other"
+      },
+      "file": "lesson-01.json"
+    },
+    {
+      "id": "lesson-02",
+      "number": 2,
+      "level": "A1",
+      "title": {
+        "cs": "Kde je to?",
+        "en": "Where is it?"
+      },
+      "file": "lesson-02.json"
+    },
+    {
+      "id": "lesson-03",
+      "number": 3,
+      "level": "A1",
+      "title": {
+        "cs": "Jídlo a pití",
+        "en": "Food and drink"
+      },
+      "file": "lesson-03.json"
+    },
+    {
+      "id": "lesson-04",
+      "number": 4,
+      "level": "A1",
+      "title": {
+        "cs": "Moje rodina",
+        "en": "My family"
+      },
+      "file": "lesson-04.json"
+    },
+    {
+      "id": "lesson-05",
+      "number": 5,
+      "level": "A1",
+      "title": {
+        "cs": "Kdy je to?",
+        "en": "When is it?"
+      },
+      "file": "lesson-05.json"
+    },
+    {
+      "id": "lesson-06",
+      "number": 6,
+      "level": "A1",
+      "title": {
+        "cs": "Co jsi dneska dělal?",
+        "en": "What did you do today?"
+      },
+      "file": "lesson-06.json"
+    }
+  ]
+}
