@@ -52,6 +52,9 @@ export function checkLessons(lessons) {
         }
       }
       if (word.past && !(word.past.on && word.past.ona && word.past.oni)) problems.push(`${name}: incomplete "past"`);
+      if (word.future && word.future !== 'budu' && !PERSONS.every((p) => asList(word.future[p]).length)) problems.push(`${name}: incomplete "future"`);
+      if (word.cases && !(word.gender && asList(word.cases.acc).length && asList(word.cases.gen).length)) problems.push(`${name}: incomplete "cases"`);
+      if (word.place && !(asList(word.cases?.loc).length && ['v', 've', 'na'].includes(word.place))) problems.push(`${name}: wrong "place"`);
       if (word.example && !(word.example.cs && word.example.en)) problems.push(`${name}: incomplete "example"`);
     }
   }

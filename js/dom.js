@@ -1,3 +1,6 @@
+// Endings like -e never break after the hyphen at the end of a line.
+export const keepEndings = (text) => text.replace(/(^|[ (])-(?=\p{L})/gu, '$1\u2011').replace(/(\p{L})-(?=[ .,:]|$)/gu, '$1\u2011');
+
 // Small helper to build HTML elements safely (text is never read as HTML).
 // Example: el('button', { class: 'primary', onclick: start }, 'Start')
 export function el(tag, props = {}, ...children) {

@@ -63,7 +63,9 @@ export function letterVariants(letter = '') {
 }
 
 // Finds out why an answer is wrong, from a list of { note, answers }. Returns the note or null.
+// A mistake with "any" explains every answer that the ones before it did not.
 export function explain(typed, mistakes = []) {
   const plain = (text) => withoutAccents(tidy(text));
-  return mistakes.find((m) => m.answers.some((a) => plain(a) === plain(typed)))?.note ?? null;
+  if (!plain(typed)) return mistakes.find((m) => m.any)?.note ?? null;
+  return mistakes.find((m) => m.any || m.answers.some((a) => plain(a) === plain(typed)))?.note ?? null;
 }

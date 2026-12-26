@@ -8,30 +8,41 @@ import { load, save, replaceAll, backup, readBackup } from './storage.js';
 import { loadLessons, asList, english, PERSONS, PERSON_LABELS, GENDERS } from './data.js';
 import { MODES, OLD_MODES, TOPICS, usableWords, buildSession } from './exercises.js';
 import { pastPerson, littleWords } from './past.js';
+import { futureAnswers } from './future.js';
+import { CASE_TOPICS, CASES } from './cases.js';
 import { startPractice } from './practice.js';
 import { infoButton } from './info.js';
 import { pragueScene } from './scene.js';
 import { stopSpeaking } from './speech.js';
 import { record, counts, journey, byPriority, cleanProgress, today, LEARNED_BOX } from './srs.js';
+import { streakOn, weekOf, cleanDays, MILESTONES, FREE_DAY_EVERY, MAX_FREE_DAYS } from './streak.js';
 
 const app = document.getElementById('app');
 let lessons = [];
 let selected = new Set();
 let mode = 'mix';
 let topic = 'all'; // part of the grammar, see TOPICS
+let cases = 'all'; // which case, when the topic is Cases, see CASE_TOPICS
 let progress = {}; // per word id: { box, due, last }, see srs.js
+let practiceDays = []; // days with a finished session, see streak.js
+let shownDay = 0; // the day the screen was painted, see refreshOnNewDay
 
 const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
-// The book teaches the past tense in lesson 6. Until a lesson from there on is chosen,
-// it only comes up if you ask for it (Grammar, Past).
+// The book teaches the past tense in lesson 6 and the future in lesson 8. Until a lesson
+// from there on is chosen, they only come up if you ask for them (Grammar, Past or Future).
 const PAST_LESSON = 6;
-const options = () => ({ topic, past: lessons.some((l) => selected.has(l.id) && l.number >= PAST_LESSON) });
+const FUTURE_LESSON = 8;
+const reached = (number) => lessons.some((l) => selected.has(l.id) && l.number >= number);
+// The cases follow the book too: accusative from lesson 3, locative from 6, genitive from 10 (see cases.js).
+const level = () => Math.max(0, ...lessons.filter((l) => selected.has(l.id)).map((l) => l.number));
+const options = () => ({ topic, cases, level: level(), past: reached(PAST_LESSON), future: reached(FUTURE_LESSON) });
 const selectedWords = () => usableWords(lessons.filter((l) => selected.has(l.id)).flatMap((l) => l.words), mode, options());
 
 // Paints a screen. The name is used as a CSS class.
 function show(name, ...content) {
   app.className = name;
+  shownDay = today();
   app.replaceChildren(...content.flat().filter(Boolean));
   window.scrollTo(0, 0);
   // The iPhone status bar takes the colour of the top of the screen.
@@ -56,10 +67,11 @@ function homeScreen() {
     const total = words.length;
     const { due } = counts(words, progress);
     summary.textContent = total
-      ? `${mode === 'grammar' ? TOPICS[topic].about : MODES[mode].about}, ${count(total, 'word')}${due ? `, ${due} to review` : ''}`
+      ? `${mode === 'grammar' ? (topic === 'cases' ? CASE_TOPICS[cases] : TOPICS[topic]).about : MODES[mode].about}, ${count(total, 'word')}${due ? `, ${due} to review` : ''}`
       : selected.size ? 'Nothing for this mode in these lessons yet' : 'Choose at least one lesson';
     start.disabled = !total;
     topicPicker.hidden = mode !== 'grammar';
+    casePicker.hidden = mode !== 'grammar' || topic !== 'cases';
   };
 
   const toggle = (id, on) => {
@@ -103,15 +115,17 @@ function homeScreen() {
         }),
         el('span', {}, label))));
   const modePicker = picker('mode', 'Type of exercise', MODES, mode, (id) => { mode = id; save({ mode }); });
+  const casePicker = picker('case', 'Which case', CASE_TOPICS, cases, (id) => { cases = id; save({ cases }); });
   const topicPicker = picker('topic', 'Part of the grammar', TOPICS, topic, (id) => { topic = id; save({ topic }); });
 
   refresh();
   show('home',
     hero(),
+    streakCard(),
     levels.map((level) => el('section', { class: 'line' },
       el('h2', {}, `Level ${level}`),
       el('ul', { class: 'lessons' }, lessons.filter((l) => l.level === level).map(card)))),
-    el('div', { class: 'bar' }, summary, topicPicker, modePicker, start),
+    el('div', { class: 'bar' }, summary, casePicker, topicPicker, modePicker, start),
   );
 }
 
@@ -132,6 +146,58 @@ function hero() {
     el('a', { class: 'hero-foot', href: '#/progress' },
       el('span', {}, c.new === words.length ? 'The tram moves as you learn' : `${c.learned} learned, ${c.learning} on the way`),
       el('strong', {}, 'Progress ›')));
+}
+
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DAY_STATES = { done: 'practised', rest: 'free day', missed: 'not practised', today: 'today, not practised yet', later: 'still to come' };
+
+// The seven days of this week, as stops on a line.
+const weekLine = () => el('ol', { class: 'week' }, weekOf(practiceDays, today()).map(({ state, isToday }, i) =>
+  el('li', { class: `day day-${state}${isToday ? ' is-today' : ''}` },
+    el('span', { class: 'day-stop', 'aria-hidden': 'true' }),
+    el('span', { 'aria-hidden': 'true' }, DAY_NAMES[i][0]),
+    el('span', { class: 'hidden' }, `${DAY_NAMES[i]}: ${DAY_STATES[state]}`))));
+
+const streakCount = (n) => el('strong', { class: 'streak-count', 'aria-hidden': 'true' }, String(n));
+const inARow = (n) => [el('span', { class: 'hidden' }, `${n} `), n === 1 ? 'day in a row' : 'days in a row'];
+
+// The streak on the home screen.
+function streakCard() {
+  const s = streakOn(practiceDays, today());
+  const title = s.count ? inARow(s.count) : s.best ? 'Start a new streak' : 'Start a streak';
+  const text = s.doneToday ? 'Done for today.'
+    : s.rests.includes(today() - 1) ? 'A free day saved it. Practise today.'
+    : s.count ? 'Do one session today to keep it.'
+    : s.best ? `One session is enough. Your record is ${count(s.best, 'day')}.`
+    : 'One session a day is enough.';
+  return el('section', { class: 'streak', 'aria-label': 'Streak' },
+    el('div', { class: 'streak-top' },
+      s.count > 0 && streakCount(s.count),
+      el('div', {},
+        el('h2', {}, title),
+        el('p', {}, text),
+        s.free > 0 && el('p', {}, `${count(s.free, 'free day')} saved`))),
+    weekLine());
+}
+
+const PRAISE = { 7: ['Skvělé!', 'A whole week.'], 30: ['Výborně!', 'A whole month.'], 100: ['Neuvěřitelné!', 'One hundred days.'] };
+
+// Counts today and returns what the end of the session shows about it. Nothing if today already counted.
+function finishDay() {
+  if (streakOn(practiceDays, today()).doneToday) return null;
+  practiceDays = cleanDays([...practiceDays, today()]);
+  save({ practiceDays });
+  const s = streakOn(practiceDays, today());
+  const [praise, meaning] = MILESTONES.includes(s.count) ? PRAISE[s.count] : [];
+  return el('section', { class: `streak${praise ? ' milestone' : ''}`, 'aria-label': 'Streak' },
+    praise && el('p', { class: 'praise', lang: 'cs' }, praise),
+    el('div', { class: 'streak-top' },
+      streakCount(s.count),
+      el('div', {},
+        el('h2', {}, inARow(s.count)),
+        el('p', {}, meaning ?? (s.count === 1 ? 'Your streak starts today.' : 'Today counts. See you tomorrow!')),
+        s.earned && el('p', {}, 'You earned a free day.'))),
+    weekLine());
 }
 
 const STATES = [
@@ -167,7 +233,9 @@ function backupSection() {
         const words = Object.keys(cleanProgress(data.progress)).length;
         const date = saved ? new Date(saved).toLocaleDateString() : 'an unknown date';
         if (!confirm(`Replace the progress on this device with the copy from ${date} (${count(words, 'word')} practised)?`)) return;
-        if (!replaceAll({ ...data, progress: cleanProgress(data.progress) })) throw new Error('The copy could not be saved on this device.');
+        // Days already practised here still count, so an older copy does not break the streak.
+        const days = cleanDays([...cleanDays(data.practiceDays), ...practiceDays]);
+        if (!replaceAll({ ...data, progress: cleanProgress(data.progress), practiceDays: days })) throw new Error('The copy could not be saved on this device.');
         applySaved();
         progressScreen();
         document.querySelector('.backup-message').textContent = 'Copy restored.';
@@ -206,6 +274,7 @@ function backupSection() {
 }
 
 function progressScreen() {
+  const streak = streakOn(practiceDays, today());
   const all = lessons.flatMap((l) => l.words);
   const total = counts(all, progress);
   const days = new Set(Object.values(progress).map((e) => e.last));
@@ -227,6 +296,12 @@ function progressScreen() {
     el('p', { class: 'small due-line' }, total.due
       ? `${count(total.due, 'word')} to review today. Start a session and they come first.`
       : 'Nothing to review today.'),
+    el('h2', { class: 'list-title' }, 'Streak'),
+    el('div', { class: 'tiles' },
+      [[streak.count, 'Now'], [streak.best, 'Record'], [streak.free, 'Free days']].map(([n, label]) =>
+        el('div', { class: 'tile' }, el('strong', {}, String(n)), el('span', {}, label)))),
+    el('p', { class: 'small due-line' },
+      `Finish one session a day to keep your streak. Every ${FREE_DAY_EVERY} days you earn a free day, and you can keep ${MAX_FREE_DAYS}. If you miss a day, a free day is used and the streak goes on.`),
     el('h2', { class: 'list-title' }, 'By lesson'),
     el('ul', { class: 'words' }, lessons.map((lesson) =>
       el('li', { class: 'word' },
@@ -248,6 +323,12 @@ function wordRow(word) {
     (word.gender || word.csAlso) && el('p', { class: 'word-type' }, [word.gender && GENDERS[word.gender], word.csAlso && `also ${word.csAlso.join(', ')}`].filter(Boolean).join(', ')),
     word.example && el('p', { class: 'example' },
       el('span', { lang: 'cs' }, word.example.cs), el('span', {}, word.example.en)),
+    word.cases && el('details', {},
+      el('summary', {}, 'Cases'),
+      el('dl', { class: 'forms case-forms' },
+        [['acc', 'vidím'], ['gen', 'bez'], ['loc', word.place]].filter(([key]) => word.cases[key]).map(([key, before]) => el('div', {},
+          el('dt', {}, CASES[key].label),
+          el('dd', { lang: 'cs' }, [before, asList(word.cases[key]).join(' / ')].filter(Boolean).join(' ')))))),
     word.present && el('details', {},
       el('summary', {}, 'Present tense'),
       el('dl', { class: 'forms' },
@@ -259,7 +340,13 @@ function wordRow(word) {
       el('dl', { class: 'forms' },
         [['jaM', 'jaF'], ['tyM', 'tyF'], ['on', 'ona'], ['my'], ['vy'], ['oni']].map((persons) => el('div', {},
           el('dt', { lang: 'cs' }, [...new Set(persons.map((p) => pastPerson(p).label))].join('/')),
-          el('dd', { lang: 'cs' }, `${persons.map((p) => word.past[pastPerson(p).form]).join(' / ')} ${littleWords(word, persons[0])}`.trim()))))));
+          el('dd', { lang: 'cs' }, `${persons.map((p) => word.past[pastPerson(p).form]).join(' / ')} ${littleWords(word, persons[0])}`.trim()))))),
+    word.future && el('details', {},
+      el('summary', {}, 'Future tense'),
+      el('dl', { class: 'forms' },
+        PERSONS.map((p) => el('div', {},
+          el('dt', { lang: 'cs' }, PERSON_LABELS[p]),
+          el('dd', { lang: 'cs' }, futureAnswers(word, p).join(' / ')))))));
 }
 
 // The word list is grouped by type, in this order (the same types as in data.js).
@@ -296,6 +383,7 @@ function practiceScreen() {
       progress = record(progress, question.word.id, ok);
       save({ progress });
     },
+    onFinish: finishDay,
     onExit: () => { location.hash = '#/'; },
     onAgain: practiceScreen,
   });
@@ -314,14 +402,22 @@ function route() {
 
 // Reads what this device has saved: chosen lessons, mode and progress.
 function applySaved() {
-  const { selectedLessons: saved, mode: savedMode, topic: savedTopic, progress: savedProgress } = load();
+  const { selectedLessons: saved, mode: savedMode, topic: savedTopic, cases: savedCases, progress: savedProgress, practiceDays: savedDays } = load();
   topic = Object.hasOwn(TOPICS, savedTopic ?? '') ? savedTopic : 'all';
+  cases = Object.hasOwn(CASE_TOPICS, savedCases ?? '') ? savedCases : 'all';
   const newer = OLD_MODES[savedMode] ?? savedMode;
   mode = Object.hasOwn(MODES, newer ?? '') ? newer : 'mix';
   const known = (Array.isArray(saved) ? saved : []).filter((id) => lessons.some((l) => l.id === id));
   // First visit: preselect the first lesson so there is something ready to practise.
   selected = new Set(Array.isArray(saved) ? known : lessons.slice(0, 1).map((l) => l.id));
   progress = cleanProgress(savedProgress);
+  practiceDays = cleanDays(savedDays);
+}
+
+// The iPhone keeps the app open in the background, so it may come back on another day.
+// The screens that talk about today are then painted again. A session is never interrupted.
+function refreshOnNewDay() {
+  if (document.visibilityState === 'visible' && shownDay !== today() && ['home', 'progress-screen'].includes(app.className)) route();
 }
 
 async function init() {
@@ -335,6 +431,7 @@ async function init() {
   }
   applySaved();
   window.addEventListener('hashchange', route);
+  document.addEventListener('visibilitychange', refreshOnNewDay);
   route();
 }
 

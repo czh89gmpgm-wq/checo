@@ -5,7 +5,7 @@
 // shows the second time the app is opened.
 // Change VERSION whenever the code changes: the new version is then downloaded
 // complete and replaces the old one in one go. Lesson files update on their own.
-const VERSION = 'v5';
+const VERSION = 'v9';
 const CACHE = `checo-${VERSION}`;
 
 const FILES = [
@@ -15,9 +15,11 @@ const FILES = [
   'css/styles.css',
   'js/app.js',
   'js/answers.js',
+  'js/cases.js',
   'js/data.js',
   'js/dom.js',
   'js/exercises.js',
+  'js/future.js',
   'js/info.js',
   'js/past.js',
   'js/practice.js',
@@ -25,6 +27,7 @@ const FILES = [
   'js/speech.js',
   'js/srs.js',
   'js/storage.js',
+  'js/streak.js',
   'icons/apple-touch-icon.png',
   'icons/favicon.png',
   'icons/icon-192.png',

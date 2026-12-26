@@ -59,6 +59,66 @@
         "en": "What did you do today?"
       },
       "file": "lesson-06.json"
+    },
+    {
+      "id": "lesson-07",
+      "number": 7,
+      "level": "A1",
+      "title": {
+        "cs": "Dům a byt",
+        "en": "House and flat"
+      },
+      "file": "lesson-07.json"
+    },
+    {
+      "id": "lesson-08",
+      "number": 8,
+      "level": "A1",
+      "title": {
+        "cs": "Plánujeme víkend",
+        "en": "Planning the weekend"
+      },
+      "file": "lesson-08.json"
+    },
+    {
+      "id": "lesson-09",
+      "number": 9,
+      "level": "A1",
+      "title": {
+        "cs": "Lidské tělo",
+        "en": "The human body"
+      },
+      "file": "lesson-09.json"
+    },
+    {
+      "id": "lesson-10",
+      "number": 10,
+      "level": "A1",
+      "title": {
+        "cs": "Místo, kde bydlíme",
+        "en": "The place where we live"
+      },
+      "file": "lesson-10.json"
+    },
+    {
+      "id": "lesson-11",
+      "number": 11,
+      "level": "A1",
+      "title": {
+        "cs": "Na dovolené",
+        "en": "On holiday"
+      },
+      "file": "lesson-11.json"
+    },
+    {
+      "id": "lesson-12",
+      "number": 12,
+      "level": "A1",
+      "title": {
+        "cs": "Tradiční svátky",
+        "en": "Traditional holidays"
+      },
+      "file": "lesson-12.json"
     }
   ]
 }
