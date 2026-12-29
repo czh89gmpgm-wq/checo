@@ -227,6 +227,25 @@ input:checked ~ .tick::after {
 .lesson-foot .segments { width: 100%; }
 .lesson-words { display: flex; align-items: center; min-height: 2.75rem; padding-left: 1rem; font-weight: 600; font-size: 0.9375rem; text-decoration: none; }
 
+/* Home: by lesson or by topic */
+.tabs { display: flex; margin-bottom: 1.5rem; padding: 0.25rem; border-radius: 1rem; background: var(--card); }
+.tab { flex: 1; min-height: 2.75rem; border: 0; border-radius: 0.8125rem; background: none; color: var(--soft); font: 700 1.0625rem/1.2 ui-rounded, -apple-system, system-ui, sans-serif; cursor: pointer; }
+.tab[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+
+/* Topics: the same cards without the line */
+.topics-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.topics-head p { color: var(--soft); }
+.text-button { flex: none; min-height: 2.75rem; padding: 0 0.25rem; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+.topic { margin-left: 0; }
+.topic:not(:last-child)::before { content: none; }
+.topic .lesson-text span { display: block; }
+.topic .lesson-text .topic-example { color: var(--ink); font-size: 1.0625rem; }
+.topic-screen .rules { gap: 0.875rem; margin: 0 0 1.5rem; padding: 1rem; border-radius: 1rem; background: var(--card); }
+.topic-screen .rules strong { font-size: 1.1875rem; line-height: 1.3; }
+.rule-group { border-bottom: 1px solid var(--line); }
+.rule-group summary { min-height: 3rem; font-size: 1.0625rem; }
+.rule-group:last-of-type { margin-bottom: 1.25rem; }
+
 /* Bottom bar, within thumb reach */
 .bar {
   position: fixed; inset: auto 0 0;
@@ -285,8 +304,6 @@ details[open] summary::after { transform: rotate(-90deg); }
 .modes { display: flex; padding: 0.1875rem; margin-bottom: 0.75rem; border: 0; border-radius: 0.75rem; background: var(--bg); }
 .bar .modes { display: flex; }
 .bar .modes[hidden] { display: none; }
-.bar .topics input:checked + span, .bar .cases input:checked + span { background: var(--yellow); color: var(--on-yellow); }
-.bar .topics span { font-size: 0.8125rem; }
 .case-forms { grid-template: auto / 1fr; grid-auto-flow: row; }
 .modes label { flex: 1; cursor: pointer; }
 .modes input { position: absolute; opacity: 0; }
@@ -350,18 +367,20 @@ progress::-moz-progress-bar { background: var(--blue); }
 .choice.wrong::after { content: " ✕"; }
 
 /* Typed answers: everything sits near the top so the keyboard does not cover it */
-.type-write .prompt, .type-past .prompt, .type-case .prompt, .type-future .prompt, .type-futureInfinitive .prompt, .type-pastInfinitive .prompt, .type-infinitive .prompt, .type-conjugate .prompt { flex: none; flex-flow: row wrap; padding: 1rem 0 1.25rem; gap: 0.25rem 0.875rem; }
+.typed .prompt { flex: none; flex-flow: row wrap; padding: 1rem 0 1.25rem; gap: 0.25rem 0.875rem; }
 .prompt .meaning { order: 1; width: 100%; }
-.type-past .prompt .speaker, .type-case .prompt .speaker, .type-future .prompt .speaker, .type-futureInfinitive .prompt .speaker, .type-pastInfinitive .prompt .speaker, .type-infinitive .prompt .speaker, .type-conjugate .prompt .speaker, .type-write .prompt .speaker { width: 2.75rem; height: 2.75rem; }
-.type-write .footer, .type-past .footer, .type-case .footer, .type-future .footer, .type-futureInfinitive .footer, .type-pastInfinitive .footer, .type-infinitive .footer, .type-conjugate .footer { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; }
+.typed .prompt .speaker { width: 2.75rem; height: 2.75rem; }
+.typed .footer { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; }
 .meaning { color: var(--soft); }
 .answer-form { display: grid; gap: 0.625rem; }
 .answer-line { display: flex; align-items: center; gap: 0.75rem; }
 .person { font-size: 1.375rem; font-weight: 700; }
-.past-cue { display: flex; align-items: baseline; gap: 0.5rem; }
-.past-cue span + span { color: var(--soft); }
-.past-rules { display: grid; gap: 0.5rem; margin: 0.75rem 0 1.25rem; }
-.past-rules strong { display: block; }
+.type-aspect .prompt h1, .type-gap .prompt h1 { font-size: 1.5rem; }
+.gap-sentence { display: grid; gap: 0.125rem; margin-bottom: 0.25rem; }
+.cue { display: flex; align-items: baseline; gap: 0.5rem; }
+.cue span + span { color: var(--soft); }
+.rules { display: grid; gap: 0.5rem; margin: 0.75rem 0 1.25rem; }
+.rules strong { display: block; }
 .note { margin-top: 0.25rem; font-weight: 600; }
 .answer-box {
   flex: 1; width: 100%; min-width: 0; min-height: 3.5rem; padding: 0 1rem;

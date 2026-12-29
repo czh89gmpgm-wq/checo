@@ -119,6 +119,126 @@
         "en": "Traditional holidays"
       },
       "file": "lesson-12.json"
+    },
+    {
+      "id": "lesson-13",
+      "number": 13,
+      "level": "A2",
+      "title": {
+        "cs": "Výmluvy a přání",
+        "en": "Excuses and wishes"
+      },
+      "file": "lesson-13.json"
+    },
+    {
+      "id": "lesson-14",
+      "number": 14,
+      "level": "A2",
+      "title": {
+        "cs": "Mluvíme o počasí",
+        "en": "Talking about the weather"
+      },
+      "file": "lesson-14.json"
+    },
+    {
+      "id": "lesson-15",
+      "number": 15,
+      "level": "A2",
+      "title": {
+        "cs": "Technika a komunikace",
+        "en": "Technology and communication"
+      },
+      "file": "lesson-15.json"
+    },
+    {
+      "id": "lesson-16",
+      "number": 16,
+      "level": "A2",
+      "title": {
+        "cs": "Móda včera a dnes",
+        "en": "Fashion then and now"
+      },
+      "file": "lesson-16.json"
+    },
+    {
+      "id": "lesson-17",
+      "number": 17,
+      "level": "A2",
+      "title": {
+        "cs": "Stěhujeme se",
+        "en": "Moving house"
+      },
+      "file": "lesson-17.json"
+    },
+    {
+      "id": "lesson-18",
+      "number": 18,
+      "level": "A2",
+      "title": {
+        "cs": "Etapy života",
+        "en": "Stages of life"
+      },
+      "file": "lesson-18.json"
+    },
+    {
+      "id": "lesson-19",
+      "number": 19,
+      "level": "A2",
+      "title": {
+        "cs": "Rodiče a děti",
+        "en": "Parents and children"
+      },
+      "file": "lesson-19.json"
+    },
+    {
+      "id": "lesson-20",
+      "number": 20,
+      "level": "A2",
+      "title": {
+        "cs": "Vaříme a vážíme",
+        "en": "Cooking and weighing"
+      },
+      "file": "lesson-20.json"
+    },
+    {
+      "id": "lesson-21",
+      "number": 21,
+      "level": "A2",
+      "title": {
+        "cs": "Máme rádi zvířata",
+        "en": "We love animals"
+      },
+      "file": "lesson-21.json"
+    },
+    {
+      "id": "lesson-22",
+      "number": 22,
+      "level": "A2",
+      "title": {
+        "cs": "Mluvíme o práci",
+        "en": "Talking about work"
+      },
+      "file": "lesson-22.json"
+    },
+    {
+      "id": "lesson-23",
+      "number": 23,
+      "level": "A2",
+      "title": {
+        "cs": "Kultura a my",
+        "en": "Culture and us"
+      },
+      "file": "lesson-23.json"
+    },
+    {
+      "id": "lesson-24",
+      "number": 24,
+      "level": "A2",
+      "title": {
+        "cs": "Česko krok za krokem",
+        "en": "Czechia step by step"
+      },
+      "file": "lesson-24.json"
     }
   ]
 }

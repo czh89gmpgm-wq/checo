@@ -4,9 +4,13 @@ import { infoButton } from './info.js';
 import { speak, stopSpeaking } from './speech.js';
 import { asList, english, GENDERS, PERSON_LABELS } from './data.js';
 import { questionText, answerText } from './exercises.js';
-import { pastPerson } from './past.js';
+import { pastPerson, pastAnswers } from './past.js';
 import { caseReason, caseAnswers } from './cases.js';
-import { checkAnswer, dropPronoun, accentMarks, explain, letterVariants } from './answers.js';
+import { conditionalAnswers, IF } from './conditional.js';
+import { comparisonAnswers, comparisonRule } from './comparison.js';
+import { aspectReason, pairOf, WHICH } from './pairs.js';
+import { gapReason, gapMeaning, gapInstruction } from './gaps.js';
+import { checkAnswer, tidy, withoutAccents, dropPronoun, accentMarks, explain, letterVariants } from './answers.js';
 
 const genderClass = (word) => (word.gender ? `g-${word.gender}` : null);
 const GENDER_NAMES = Object.fromEntries(Object.entries(GENDERS).map(([g, name]) => [g, name[0].toUpperCase() + name.slice(1)]));
@@ -53,11 +57,25 @@ function accentRow(input) {
   return row;
 }
 
-// show(...) paints a screen. onAnswer(question, ok) hears every first answer, not the second tries.
-// onExit and onAgain say what the closing buttons do.
+// The person or the lead can be typed too: "já dělal bych", "Zítra bych dělal".
+const startsWithGiven = ({ person, lead }, answer) => lead !== IF && answer.startsWith(`${lead || pastPerson(person).label} `);
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+const sameLetters = (a, b) => withoutAccents(tidy(a)) === withoutAccents(tidy(b));
 // The last words of a text, as many as the answer has: typing the whole sentence is also fine.
 const lastWords = (typed, answer) => typed.trim().split(/\s+/).slice(-answer.split(' ').length).join(' ');
 
+// The part of a text with the same letters as the answer.
+const partLike = (typed, answer) => {
+  const words = typed.split(/\s+/), size = answer.split(' ').length;
+  return words.map((_, i) => words.slice(i, i + size).join(' ')).find((part) => sameLetters(part, answer)) ?? typed;
+};
+
+// The topic of a question, so the "i" panel opens its rules.
+const topicOf = ({ type, frame }) => (type === 'case' ? frame.case : type === 'gap' ? frame.topic
+  : { infinitive: 'present', conjugate: 'present', pastInfinitive: 'past', futureInfinitive: 'future', baseForm: 'comparison', partner: 'pairs', aspect: 'pairs' }[type] ?? type);
+
+// show(...) paints a screen. onAnswer(question, ok) hears every first answer, not the second tries.
+// onExit and onAgain say what the closing buttons do.
 export function startPractice({ questions, show, onAnswer = () => {}, onFinish, onExit, onAgain }) {
   const queue = [...questions];
   const missed = [];
@@ -78,11 +96,11 @@ export function startPractice({ questions, show, onAnswer = () => {}, onFinish, 
   }
 
   function frame(question, instruction, ...content) {
-    show(`practice type-${question.type}`,
+    show(`practice type-${question.type}${question.accepted ? ' typed' : ''}`,
       el('div', { class: 'practice-top' },
         el('button', { class: 'round', type: 'button', 'aria-label': 'Stop practising', onclick: exit }, '✕'),
         el('progress', { max: queue.length, value: position, 'aria-label': 'Progress' }),
-        infoButton()),
+        infoButton(topicOf(question))),
       el('p', { class: 'instruction' }, question.retry ? `Once more: ${instruction}` : instruction),
       ...content);
   }
@@ -92,39 +110,53 @@ export function startPractice({ questions, show, onAnswer = () => {}, onFinish, 
     return el('div', { class: 'prompt' },
       el('h1', { lang: czech ? 'cs' : 'en', class: question.direction === 'cs-en' || question.type === 'case' ? genderClass(question.word) : null },
         questionText(question)),
-      ['conjugate', 'past', 'future', 'case'].includes(question.type) && el('p', { class: 'meaning' }, english(question.word)),
-      czech && speakerButton(questionText(question)));
+      ['conjugate', 'past', 'future', 'conditional', 'comparison', 'case', 'aspect', 'partner', 'gap'].includes(question.type) && el('p', { class: 'meaning' }, question.type === 'gap' ? gapMeaning(question.word, question.frame) : ['aspect', 'partner'].includes(question.type) ? asList(question.word.en).join(', ') : english(question.word)),
+      czech && speakerButton(questionText(question).replaceAll(' / ', ', ')));
   }
 
   // The coloured panel that says clearly if the answer was right.
   function resultPanel(question, { status, answer, typed = '' }) {
     const { word, type, person } = question;
     const { icon, title } = RESULTS[status];
-    // In the past and the future the whole sentence is shown: "Včera jsem dělal".
-    const tense = type === 'past' || type === 'future';
-    // In the cases the sentence is shown too. The answer is the form alone, without what was given.
-    const inSentence = type === 'case';
-    const given = inSentence ? `${question.frame.before} ` : '';
-    if (inSentence) answer = question.accepted.find((a) => answer === a || answer === given + a || answer === `${question.frame.cause} ${a}`);
-    const start = inSentence ? given : tense && question.lead && !answer.startsWith(question.lead) ? `${question.lead} ` : '';
-    const solution = tense || inSentence ? start + answer : type === 'conjugate' ? `${PERSON_LABELS[person]} ${answer}` : word.cs;
+    // In these tenses the whole sentence is shown: "Včera jsem dělal".
+    const tense = ['past', 'future', 'conditional'].includes(type);
+    // The sentences with a gap are shown too. The answer is the form alone, without what was given.
+    const comparing = type === 'comparison';
+    const pair = type === 'aspect' || type === 'gap';
+    const inSentence = type === 'case' || comparing || pair;
+    const given = pair ? question.frame.before : inSentence ? `${question.frame.before} ` : '';
+    const end = comparing ? ` ${question.frame.after}` : pair ? question.frame.after : '';
+    if (comparing) answer = comparisonAnswers(word, question.frame.degree).find((a) => ` ${answer} `.includes(` ${a} `));
+    else if (pair) answer = question.frame.answers.find((a) => ` ${tidy(answer)} `.includes(` ${tidy(a)} `));
+    else if (inSentence) answer = question.accepted.find((a) => answer === a || answer === given + a || answer === `${question.frame.cause} ${a}`);
+    const start = inSentence ? given : tense && question.lead && question.lead !== IF && !answer.startsWith(question.lead) ? `${question.lead} ` : '';
+    const solution = tense || inSentence ? start + (question.lead === IF ? capital(answer) : answer) + end : type === 'conjugate' ? `${PERSON_LABELS[person]} ${answer}` : word.cs;
     const meaning = type === 'infinitive'
       ? `${english(word)}. “${question.form}” is the ${PERSON_LABELS[person]} form`
       : type === 'pastInfinitive' ? `${english(word)}. “${question.form}” is the past, ${person} form`
       : type === 'futureInfinitive' ? `${english(word)}. “${question.form}” is the future, ${PERSON_LABELS[person]} form`
+      : comparing ? `${word.cs}, ${english(word)}`
+      : pair ? null // the English is already above
+      : type === 'partner' ? `${english(word)}. The pair: ${pairOf(word).join(', ')}`
+      : type === 'baseForm' ? `${english(word)}. ${comparisonRule(word)}`
       : inSentence ? `${word.cs}, ${english(word)}. ${caseReason(question.frame)}.`
       : type === 'conjugate' || tense ? `${word.cs}, ${english(word)}`
       : type === 'gender' ? `${english(word)}. ${GENDER_NAMES[word.gender]}` : english(word);
     // Another accepted word was typed, for example a synonym.
     const czech = question.answerLang === 'cs' && type !== 'conjugate' && !tense && !inSentence ? answer : solution;
     const marked = status === 'accents'
-      ? accentMarks(answer, inSentence ? lastWords(typed, answer) : typed).map(([letter, differs]) => (differs ? el('mark', {}, letter) : letter))
+      ? accentMarks(answer, comparing || pair ? partLike(typed, answer) : inSentence ? lastWords(typed, answer) : typed).map(([letter, differs]) => (differs ? el('mark', {}, letter) : letter))
       : null;
     const note = status === 'wrong' && (tense || inSentence) && explain(typed, question.mistakes);
     // In the locative the first variant is the usual one: v kině rather than v kinu.
-    const locative = inSentence && question.frame.case === 'loc';
+    const locative = type === 'case' && question.frame.case === 'loc';
     const usual = locative && caseAnswers(word, question.frame)[0] !== answer && caseAnswers(word, question.frame)[0];
-    const variants = inSentence ? !locative && caseAnswers(word, question.frame).filter((form) => form !== answer)
+    const variants = pair ? question.frame.answers.filter((form) => form !== answer)
+      : comparing ? comparisonAnswers(word, question.frame.degree).filter((form) => form !== answer)
+      : type === 'conditional' ? conditionalAnswers(word, person, question.lead).filter((form) => form !== answer && !startsWithGiven(question, answer))
+        .map((form) => (/bysme/.test(form) ? `${form} (spoken)` : form))
+      : inSentence ? !locative && caseAnswers(word, question.frame).filter((form) => form !== answer)
+      : type === 'past' ? pastAnswers(word, person, question.lead).filter((form) => form !== answer && !startsWithGiven(question, answer))
       : type === 'conjugate' ? asList(word.present[person]).filter((form) => form !== answer)
       : question.direction === 'en-cs' && [word.cs, ...asList(word.csAlso)].filter((form) => form !== answer);
 
@@ -134,12 +166,13 @@ export function startPractice({ questions, show, onAnswer = () => {}, onFinish, 
         el('div', { class: 'result-text', role: 'status' },
           el('p', { class: 'result-title' }, el('span', { 'aria-hidden': 'true' }, `${icon} `), title),
           el('p', { class: 'solution', lang: 'cs' },
-            el('span', { class: 'solution-text' }, marked && (type === 'conjugate' ? `${PERSON_LABELS[person]} ` : start), marked ?? czech),
-            word.gender && el('span', { class: `chip bg-${word.gender}`, lang: 'en', title: GENDERS[word.gender] }, word.gender)),
-          el('p', {}, meaning),
+            el('span', { class: 'solution-text' }, marked && (type === 'conjugate' ? `${PERSON_LABELS[person]} ` : start), marked ?? czech, marked && end),
+            word.gender && !(type === 'gap' && question.frame.topic === 'voc') && el('span', { class: `chip bg-${word.gender}`, lang: 'en', title: GENDERS[word.gender] }, word.gender)),
+          meaning && el('p', {}, meaning),
           variants?.length > 0 && el('p', { class: 'small' }, `Also right: ${variants.join(', ')}`),
           usual && el('p', { class: 'small' }, `More usual: ${usual}`),
           note && el('p', { class: 'note' }, keepEndings(note)),
+          pair && el('p', { class: note ? null : 'note' }, keepEndings((type === 'gap' ? gapReason : aspectReason)(word, question.frame))),
           status === 'wrong' && typed && el('p', { class: 'small' }, `You wrote: ${typed}`)),
         speakerButton(czech)),
       button);
@@ -163,6 +196,12 @@ export function startPractice({ questions, show, onAnswer = () => {}, onFinish, 
       pastInfinitive: 'What is the infinitive?',
       future: 'Write it in the future tense',
       futureInfinitive: 'What is the infinitive?',
+      conditional: question.lead === IF ? 'Write “if…” with kdyby and this verb' : 'Write it in the conditional: would…',
+      comparison: question.frame?.degree === 'superlative' ? 'Finish the sentence: the most…' : 'Finish the sentence: more…',
+      baseForm: 'What is the basic form?',
+      partner: `Write the other verb of the pair: ${WHICH[question.word.aspect]}`,
+      aspect: 'Which verb of the pair? Finish the sentence',
+      gap: question.frame && type === 'gap' ? gapInstruction(question.frame) : '',
       case: question.frame?.prep ? 'Finish the sentence, with the preposition' : 'Finish the sentence with this word',
     }[type];
 
@@ -189,13 +228,18 @@ export function startPractice({ questions, show, onAnswer = () => {}, onFinish, 
         showResult(question, { ...outcome, typed: type === 'conjugate' ? dropPronoun(typed, person) : typed }, footer);
       },
     },
-    type === 'past' && el('p', { class: 'past-cue' },
+    (type === 'past' || type === 'conditional') && el('p', { class: 'cue' },
       el('span', { class: 'person', lang: 'cs' }, pastPerson(person).label), el('span', {}, `(${pastPerson(person).who})`)),
     type === 'future' && el('p', { class: 'person', lang: 'cs' }, PERSON_LABELS[person]),
-    type === 'case' && el('p', { class: 'past-cue' },
+    type === 'comparison' && el('p', { class: 'person', lang: 'cs' }, `${question.frame.before} … ${question.frame.after}`),
+    (type === 'aspect' || type === 'gap') && el('div', { class: 'gap-sentence' },
+      el('p', { class: 'person', lang: 'cs' }, `${question.frame.before}…${question.frame.after.replace(/^\.$/, '')}`),
+      el('p', { class: 'meaning' }, question.frame.en)),
+    type === 'case' && el('p', { class: 'cue' },
       el('span', { class: 'person', lang: 'cs' }, `${question.frame.before} …`),
       question.frame.prep && el('span', {}, question.frame.case === 'loc' ? '(v or na?)' : '(do or na?)')),
-    (type === 'past' || type === 'future') && question.lead && el('p', { class: 'person', lang: 'cs' }, `${question.lead} …`),
+    question.lead === IF && el('p', { class: 'cue' }, el('span', { class: 'person' }, 'If …'), el('span', { lang: 'cs' }, '(kdyby…)')),
+    ['past', 'future', 'conditional'].includes(type) && question.lead && question.lead !== IF && el('p', { class: 'person', lang: 'cs' }, `${question.lead} …`),
     el('div', { class: 'answer-line' },
       type === 'conjugate' && el('span', { class: 'person', lang: 'cs' }, PERSON_LABELS[person]), input),
     accents, check);

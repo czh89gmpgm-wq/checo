@@ -55,6 +55,12 @@ export function checkLessons(lessons) {
       if (word.future && word.future !== 'budu' && !PERSONS.every((p) => asList(word.future[p]).length)) problems.push(`${name}: incomplete "future"`);
       if (word.cases && !(word.gender && asList(word.cases.acc).length && asList(word.cases.gen).length)) problems.push(`${name}: incomplete "cases"`);
       if (word.place && !(asList(word.cases?.loc).length && ['v', 've', 'na'].includes(word.place))) problems.push(`${name}: wrong "place"`);
+      if (word.comparative && !(word.type === 'adjective' && asList(word.comparative).every((form) => form.endsWith('í')))) problems.push(`${name}: wrong "comparative"`);
+      if (word.aspect && !(['impf', 'pf'].includes(word.aspect) && word.partner && word.sentences?.length && word.sentences.every((s) => s.before && s.en && s.why && asList(s.answers).length && asList(s.partner).length))) problems.push(`${name}: incomplete "aspect"`);
+      if (word.gaps && !word.gaps.every((g) => g.topic && (g.before || g.after) && g.en && g.why && asList(g.answers).length)) problems.push(`${name}: incomplete "gaps"`);
+      if (word.imperative && !(asList(word.imperative.ty).length && asList(word.imperative.vy).length && word.imperative.from && word.imperative.how)) problems.push(`${name}: incomplete "imperative"`);
+      if (word.plural && !(word.type === 'adjective' && word.plural.soft?.endsWith('í') && asList(word.plural.as).length)) problems.push(`${name}: wrong "plural"`);
+      if (word.count && !(asList(word.count.few).length && asList(word.count.many).length && word.count.as)) problems.push(`${name}: incomplete "count"`);
       if (word.example && !(word.example.cs && word.example.en)) problems.push(`${name}: incomplete "example"`);
     }
   }

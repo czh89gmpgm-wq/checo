@@ -1,17 +1,20 @@
 // Screens and navigation. The address after # decides which screen is shown:
-//   #/                 home, lesson picker
+//   #/                 home, to choose lessons or grammar topics
 //   #/lesson/<id>      word list of one lesson
+//   #/topic/<id>       the rules of one grammar topic
 //   #/practice         a practice session
 //   #/progress         progress and backup
 import { el } from './dom.js';
 import { load, save, replaceAll, backup, readBackup } from './storage.js';
 import { loadLessons, asList, english, PERSONS, PERSON_LABELS, GENDERS } from './data.js';
-import { MODES, OLD_MODES, TOPICS, usableWords, buildSession } from './exercises.js';
-import { pastPerson, littleWords } from './past.js';
+import { MODES, OLD_MODES, usableWords, buildSession } from './exercises.js';
+import { pairOf } from './pairs.js';
+import { TOPICS } from './topics.js';
+import { pastPerson, pastForms, littleWords } from './past.js';
 import { futureAnswers } from './future.js';
-import { CASE_TOPICS, CASES } from './cases.js';
+import { CASES } from './cases.js';
 import { startPractice } from './practice.js';
-import { infoButton } from './info.js';
+import { infoButton, rules } from './info.js';
 import { pragueScene } from './scene.js';
 import { stopSpeaking } from './speech.js';
 import { record, counts, journey, byPriority, cleanProgress, today, LEARNED_BOX } from './srs.js';
@@ -21,23 +24,31 @@ const app = document.getElementById('app');
 let lessons = [];
 let selected = new Set();
 let mode = 'mix';
-let topic = 'all'; // part of the grammar, see TOPICS
-let cases = 'all'; // which case, when the topic is Cases, see CASE_TOPICS
+let view = 'lessons'; // the side of the home screen: 'lessons' or 'topics'
+let topics = new Set(); // the chosen grammar topics, see topics.js
+let allWords = true; // topics take the words of every lesson, or only of the chosen ones
 let progress = {}; // per word id: { box, due, last }, see srs.js
 let practiceDays = []; // days with a finished session, see streak.js
 let shownDay = 0; // the day the screen was painted, see refreshOnNewDay
 
 const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
-// The book teaches the past tense in lesson 6 and the future in lesson 8. Until a lesson
-// from there on is chosen, they only come up if you ask for them (Grammar, Past or Future).
-const PAST_LESSON = 6;
-const FUTURE_LESSON = 8;
-const reached = (number) => lessons.some((l) => selected.has(l.id) && l.number >= number);
-// The cases follow the book too: accusative from lesson 3, locative from 6, genitive from 10 (see cases.js).
+// What the next session is about. By lesson, the mix and the grammar only ask what the book has taught
+// by the highest lesson chosen. By topic, only the chosen topics, with every sentence.
 const level = () => Math.max(0, ...lessons.filter((l) => selected.has(l.id)).map((l) => l.number));
-const options = () => ({ topic, cases, level: level(), past: reached(PAST_LESSON), future: reached(FUTURE_LESSON) });
-const selectedWords = () => usableWords(lessons.filter((l) => selected.has(l.id)).flatMap((l) => l.words), mode, options());
+// Some words of early lessons have a grammar that comes later (já, mě). It is asked with the lesson that teaches it.
+const teaches = (id) => (view === 'topics' ? topics.has(id) : lessons.some((l) => selected.has(l.id) && l.number === TOPICS[id].lesson));
+const plan = () => (view === 'topics' ? { mode: 'grammar', options: { topics: [...topics] } } : { mode, options: {
+  level: level(),
+  own: new Set(lessons.flatMap((l) => (selected.has(l.id) ? l.words : []))),
+  teaches: Object.keys(TOPICS).filter(teaches),
+} });
+function sessionWords() {
+  const all = view === 'topics' && allWords;
+  const { mode: kind, options } = plan();
+  const early = (word) => kind === 'grammar' && word.gaps?.some((gap) => teaches(gap.topic));
+  return usableWords(lessons.flatMap((l) => (all || selected.has(l.id) ? l.words : l.words.filter(early))), kind, options);
+}
 
 // Paints a screen. The name is used as a CSS class.
 function show(name, ...content) {
@@ -63,15 +74,16 @@ function homeScreen() {
   const start = el('button', { class: 'primary', type: 'button', onclick: startSession }, 'Start');
 
   const refresh = () => {
-    const words = selectedWords();
+    const words = sessionWords();
     const total = words.length;
     const { due } = counts(words, progress);
-    summary.textContent = total
-      ? `${mode === 'grammar' ? (topic === 'cases' ? CASE_TOPICS[cases] : TOPICS[topic]).about : MODES[mode].about}, ${count(total, 'word')}${due ? `, ${due} to review` : ''}`
-      : selected.size ? 'Nothing for this mode in these lessons yet' : 'Choose at least one lesson';
+    const byTopic = view === 'topics';
+    const about = !byTopic ? MODES[mode].about : topics.size > 2 ? count(topics.size, 'topic') : [...topics].map((id) => TOPICS[id].label).join(' and ');
+    summary.textContent = total ? `${about}, ${count(total, 'word')}${due ? `, ${due} to review` : ''}`
+      : byTopic && !topics.size ? 'Choose at least one topic'
+      : !selected.size ? 'Choose at least one lesson'
+      : 'Nothing for this in these lessons yet';
     start.disabled = !total;
-    topicPicker.hidden = mode !== 'grammar';
-    casePicker.hidden = mode !== 'grammar' || topic !== 'cases';
   };
 
   const toggle = (id, on) => {
@@ -103,6 +115,43 @@ function homeScreen() {
   };
 
   const levels = [...new Set(lessons.map((l) => l.level))];
+  const lessonList = () => levels.map((name) => el('section', { class: 'line' },
+    el('h2', {}, `Level ${name}`),
+    el('ul', { class: 'lessons' }, lessons.filter((l) => l.level === name).map(card))));
+
+  const topicCard = ([id, { label, lesson, example: [cs, en] }]) => el('li', { class: 'lesson topic' },
+    el('label', { class: 'lesson-pick' },
+      el('input', {
+        type: 'checkbox', checked: topics.has(id),
+        onchange: (event) => { topics[event.target.checked ? 'add' : 'delete'](id); saveTopics(); },
+      }),
+      el('span', { class: 'lesson-text' },
+        el('strong', {}, label),
+        el('span', { class: 'topic-example', lang: 'cs' }, cs),
+        el('span', {}, en)),
+      el('span', { class: 'tick', 'aria-hidden': 'true' })),
+    el('div', { class: 'lesson-foot' },
+      el('span', {}, `From lesson ${lesson}`),
+      el('a', { class: 'lesson-words', href: `#/topic/${id}`, 'aria-label': `See the rules: ${label}` }, 'See rules')));
+  const saveTopics = () => {
+    save({ topics: [...topics] });
+    everyTopic.textContent = topics.size ? 'Clear' : 'Choose all';
+    refresh();
+  };
+  const everyTopic = el('button', {
+    class: 'text-button', type: 'button',
+    onclick: () => { topics = new Set(topics.size ? [] : Object.keys(TOPICS)); saveTopics(); showView(); },
+  });
+  const topicList = () => {
+    const groups = [...new Set(Object.values(TOPICS).map((t) => t.group))];
+    everyTopic.textContent = topics.size ? 'Clear' : 'Choose all';
+    return [
+      el('div', { class: 'topics-head' }, el('p', {}, 'Choose one topic or several.'), everyTopic),
+      groups.map((group) => el('section', { class: 'line' },
+        el('h2', {}, group),
+        el('ul', { class: 'lessons' }, Object.entries(TOPICS).filter(([, t]) => t.group === group).map(topicCard)))),
+    ].flat();
+  };
 
   // A row of buttons where one is chosen.
   const picker = (name, title, choices, current, choose) => el('fieldset', { class: `modes ${name}s` },
@@ -115,18 +164,26 @@ function homeScreen() {
         }),
         el('span', {}, label))));
   const modePicker = picker('mode', 'Type of exercise', MODES, mode, (id) => { mode = id; save({ mode }); });
-  const casePicker = picker('case', 'Which case', CASE_TOPICS, cases, (id) => { cases = id; save({ cases }); });
-  const topicPicker = picker('topic', 'Part of the grammar', TOPICS, topic, (id) => { topic = id; save({ topic }); });
+  const wordPicker = picker('source', 'Words to use', { all: { label: 'All lessons' }, chosen: { label: `Chosen lessons (${selected.size})` } }, allWords ? 'all' : 'chosen',
+    (id) => { allWords = id === 'all'; save({ allWords }); });
 
-  refresh();
-  show('home',
-    hero(),
-    streakCard(),
-    levels.map((level) => el('section', { class: 'line' },
-      el('h2', {}, `Level ${level}`),
-      el('ul', { class: 'lessons' }, lessons.filter((l) => l.level === level).map(card)))),
-    el('div', { class: 'bar' }, summary, casePicker, topicPicker, modePicker, start),
-  );
+  // Only the list and the bar change, so the screen stays where it is.
+  const list = el('div', { class: 'home-list' });
+  const bar = el('div', { class: 'bar' });
+  const tabs = [['lessons', 'By lesson'], ['topics', 'By topic']].map(([id, label]) => {
+    const tab = el('button', { class: 'tab', type: 'button', onclick: () => { view = id; save({ view }); showView(); } }, label);
+    return [id, tab];
+  });
+  function showView() {
+    tabs.forEach(([id, tab]) => tab.setAttribute('aria-pressed', String(id === view)));
+    list.replaceChildren(...(view === 'topics' ? topicList() : lessonList()));
+    wordPicker.querySelectorAll('span')[1].textContent = `Chosen lessons (${selected.size})`;
+    bar.replaceChildren(summary, view === 'topics' ? wordPicker : modePicker, start);
+    refresh();
+  }
+
+  showView();
+  show('home', hero(), streakCard(), el('div', { class: 'tabs', role: 'group', 'aria-label': 'What to practise' }, tabs.map(([, tab]) => tab)), list, bar);
 }
 
 // The top of the home screen: a greeting, what there is to do today, and the tram.
@@ -321,12 +378,15 @@ function wordRow(word) {
       el('strong', { lang: 'cs', class: word.gender ? `g-${word.gender}` : null }, word.cs),
       el('span', {}, english(word))),
     (word.gender || word.csAlso) && el('p', { class: 'word-type' }, [word.gender && GENDERS[word.gender], word.csAlso && `also ${word.csAlso.join(', ')}`].filter(Boolean).join(', ')),
+    word.comparative && el('p', { class: 'word-type' }, el('span', { lang: 'cs' }, `${asList(word.comparative).join(' / ')}, nej${asList(word.comparative)[0]}`)),
+    word.degrees && el('p', { class: 'word-type' }, el('span', { lang: 'cs' }, `${word.degrees.join(' / ')}, nej${word.degrees[0]}`)),
+    word.plural && !word.cs.endsWith('í') && el('p', { class: 'word-type' }, 'Plural: ', el('span', { lang: 'cs' }, `${word.plural.soft}, ${word.cs.slice(0, -1)}é, ${word.cs.slice(0, -1)}á`)),
     word.example && el('p', { class: 'example' },
       el('span', { lang: 'cs' }, word.example.cs), el('span', {}, word.example.en)),
     word.cases && el('details', {},
       el('summary', {}, 'Cases'),
       el('dl', { class: 'forms case-forms' },
-        [['acc', 'vidím'], ['gen', 'bez'], ['loc', word.place]].filter(([key]) => word.cases[key]).map(([key, before]) => el('div', {},
+        [['acc', 'vidím'], ['gen', 'bez'], ['loc', word.place ?? 'o'], ['dat', 'díky'], ['ins', 'před']].filter(([key]) => word.cases[key]).map(([key, before]) => el('div', {},
           el('dt', {}, CASES[key].label),
           el('dd', { lang: 'cs' }, [before, asList(word.cases[key]).join(' / ')].filter(Boolean).join(' ')))))),
     word.present && el('details', {},
@@ -335,12 +395,24 @@ function wordRow(word) {
         PERSONS.map((p) => el('div', {},
           el('dt', { lang: 'cs' }, PERSON_LABELS[p]),
           el('dd', { lang: 'cs' }, asList(word.present[p]).join(' / ')))))),
+    word.forms && el('details', {},
+      el('summary', {}, 'Cases'),
+      el('dl', { class: 'forms case-forms' },
+        Object.entries(word.forms.long).map(([key, long]) => {
+          const short = asList(word.forms.short?.[key]);
+          return el('div', {},
+            el('dt', {}, CASES[key].label),
+            el('dd', { lang: 'cs' }, [...short, `${{ gen: 'bez', dat: 'díky', acc: 'pro', loc: 'o', ins: long === 'mnou' ? 'se' : 's' }[key]} ${asList(long).join(' / ')}`].join(', ')));
+        }))),
+    word.count && el('p', { class: 'word-type' }, 'Counting: ', el('span', { lang: 'cs' }, `3 ${asList(word.count.few).join(' / ')}, 5 ${asList(word.count.many).join(' / ')}`)),
+    word.imperative && el('p', { class: 'word-type' }, 'Command: ', el('span', { lang: 'cs' }, ['ty', 'vy'].map((p) => asList(word.imperative[p]).map((form) => form + (word.cs.match(/ (se|si)$/)?.[0] ?? '')).join(' / ')).join(', '))),
+    word.aspect && el('p', { class: 'word-type' }, 'Pair: ', el('span', { lang: 'cs' }, pairOf(word).join(', '))),
     word.past && el('details', {},
       el('summary', {}, 'Past tense'),
       el('dl', { class: 'forms' },
         [['jaM', 'jaF'], ['tyM', 'tyF'], ['on', 'ona'], ['my'], ['vy'], ['oni']].map((persons) => el('div', {},
           el('dt', { lang: 'cs' }, [...new Set(persons.map((p) => pastPerson(p).label))].join('/')),
-          el('dd', { lang: 'cs' }, `${persons.map((p) => word.past[pastPerson(p).form]).join(' / ')} ${littleWords(word, persons[0])}`.trim()))))),
+          el('dd', { lang: 'cs' }, `${persons.map((p) => pastForms(word, p)[0]).join(' / ')} ${littleWords(word, persons[0])}`.trim()))))),
     word.future && el('details', {},
       el('summary', {}, 'Future tense'),
       el('dl', { class: 'forms' },
@@ -370,14 +442,34 @@ function lessonScreen(lesson) {
   );
 }
 
+function topicScreen(id) {
+  const { label, lesson, example, rules: list } = TOPICS[id];
+  show('topic-screen',
+    el('header', { class: 'top' },
+      el('div', { class: 'top-row' }, el('a', { class: 'back', href: '#/' }, '‹ Topics'), infoButton(id)),
+      el('h1', {}, label),
+      el('p', {}, `${example[1].replace(/([^.?!])$/, '$1.')} From lesson ${lesson}.`)),
+    rules(list),
+    el('button', {
+      class: 'primary', type: 'button',
+      onclick: () => {
+        view = 'topics';
+        topics = new Set([id]);
+        save({ view, topics: [id] });
+        startSession();
+      },
+    }, 'Practise this'));
+}
+
 function practiceScreen() {
-  const words = selectedWords();
+  const words = sessionWords();
+  const { mode: kind, options } = plan();
   if (!words.length) {
     location.replace('#/');
     return;
   }
   startPractice({
-    questions: buildSession(byPriority(words, progress), mode, { ordered: true, ...options() }),
+    questions: buildSession(byPriority(words, progress), kind, { ordered: true, ...options }),
     show,
     onAnswer: (question, ok) => {
       progress = record(progress, question.word.id, ok);
@@ -394,17 +486,20 @@ function route() {
   document.querySelector('dialog')?.close();
   const id = location.hash.match(/^#\/lesson\/(.+)$/)?.[1];
   const lesson = lessons.find((l) => l.id === id);
+  const topic = location.hash.match(/^#\/topic\/(.+)$/)?.[1];
   if (location.hash === '#/practice') practiceScreen();
   else if (location.hash === '#/progress') progressScreen();
   else if (lesson) lessonScreen(lesson);
+  else if (Object.hasOwn(TOPICS, topic ?? '')) topicScreen(topic);
   else homeScreen();
 }
 
-// Reads what this device has saved: chosen lessons, mode and progress.
+// Reads what this device has saved: chosen lessons and topics, mode and progress.
 function applySaved() {
-  const { selectedLessons: saved, mode: savedMode, topic: savedTopic, cases: savedCases, progress: savedProgress, practiceDays: savedDays } = load();
-  topic = Object.hasOwn(TOPICS, savedTopic ?? '') ? savedTopic : 'all';
-  cases = Object.hasOwn(CASE_TOPICS, savedCases ?? '') ? savedCases : 'all';
+  const { selectedLessons: saved, mode: savedMode, view: savedView, topics: savedTopics, allWords: savedAllWords, progress: savedProgress, practiceDays: savedDays } = load();
+  view = savedView === 'topics' ? 'topics' : 'lessons';
+  topics = new Set((Array.isArray(savedTopics) ? savedTopics : []).filter((id) => Object.hasOwn(TOPICS, id)));
+  allWords = savedAllWords !== false;
   const newer = OLD_MODES[savedMode] ?? savedMode;
   mode = Object.hasOwn(MODES, newer ?? '') ? newer : 'mix';
   const known = (Array.isArray(saved) ? saved : []).filter((id) => lessons.some((l) => l.id === id));
